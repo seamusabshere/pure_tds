@@ -50,4 +50,6 @@ jobs:
           PURE_TDS_TEST_PORT: "1433"
           PURE_TDS_TEST_USER: sa
           PURE_TDS_TEST_PASSWORD: "PureTdsTest!2027Pass"
+          # Stock mssql/server:2022-latest has no TLS cert configured in mssql.conf for TDS 8.0 strict TLS.
+          PURE_TDS_SKIP_TDS80: "1"
         run: bundle exec rake test:live test:tedious

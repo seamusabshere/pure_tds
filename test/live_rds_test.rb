@@ -71,6 +71,7 @@ class LiveRdsTest < Minitest::Test
   end
 
   def test_tds_80_strict_tls
+    skip 'PURE_TDS_SKIP_TDS80=1' if ENV['PURE_TDS_SKIP_TDS80'] == '1'
     client = connect(tds_version: '8.0', verify_certificate: !config[:ca_file].to_s.empty?, ca_file: config[:ca_file])
     row = client.execute("SELECT protocol_version, encrypt_option FROM sys.dm_exec_connections WHERE session_id = @@SPID").each.first
     assert_equal 'TRUE', row['encrypt_option']
