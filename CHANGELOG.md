@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.1 (2027-01-01)
+
+- Preserve specific `LOGIN7` failure errors (such as SQL Server error `4060` when a requested database does not exist) instead of overwriting them with the trailing generic error `18456` (`"Login failed for user"`).
+
 ## 0.1.0 (2027-01-01)
 
 - Initial release.

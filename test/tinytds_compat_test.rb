@@ -403,4 +403,61 @@ class TinytdsCompatTest < Minitest::Test
     server5.close
     thread5.join(2)
   end
+
+  def test_login_preserves_specific_error_over_generic_18456
+    port1, server1, thread1 = with_server do |socket|
+      read_tds(socket)
+      send_tds(socket, 0x04, prelogin_response)
+      read_tds(socket)
+      payload =
+        info_or_error_token(
+          0xAA,
+          number: 4060,
+          state: 1,
+          severity: 11,
+          message: 'Cannot open database "missing_db" requested by the login. The login failed.',
+        ) +
+        info_or_error_token(
+          0xAA,
+          number: 18_456,
+          state: 1,
+          severity: 14,
+          message: "Login failed for user 'u'.",
+        ) +
+        done_token(status: 0x02)
+      send_tds(socket, 0x04, payload)
+    end
+    error1 = assert_raises(PureTds::Error) do
+      PureTds::Client.new(host: '127.0.0.1', port: port1, username: 'u', password: 'p', database: 'missing_db', encrypt: false)
+    end
+    assert_equal 4060, error1.db_error_number
+    assert_equal 11, error1.severity
+    assert_match(/Cannot open database "missing_db"/, error1.message)
+    server1.close
+    thread1.join(2)
+
+    port2, server2, thread2 = with_server do |socket|
+      read_tds(socket)
+      send_tds(socket, 0x04, prelogin_response)
+      read_tds(socket)
+      payload =
+        info_or_error_token(
+          0xAA,
+          number: 18_456,
+          state: 1,
+          severity: 14,
+          message: "Login failed for user 'u'.",
+        ) +
+        done_token(status: 0x02)
+      send_tds(socket, 0x04, payload)
+    end
+    error2 = assert_raises(PureTds::Error) do
+      PureTds::Client.new(host: '127.0.0.1', port: port2, username: 'u', password: 'wrong', encrypt: false)
+    end
+    assert_equal 18_456, error2.db_error_number
+    assert_equal 14, error2.severity
+    assert_match(/Login failed for user 'u'/, error2.message)
+    server2.close
+    thread2.join(2)
+  end
 end

@@ -459,4 +459,12 @@ class LiveRdsTest < Minitest::Test
   ensure
     client&.close
   end
+
+  def test_login_with_nonexistent_database_preserves_error_4060
+    error = assert_raises(PureTds::Error) do
+      connect(database: 'pure_tds_nonexistent_db_4060_check')
+    end
+    assert_equal 4060, error.db_error_number
+    assert_match(/Cannot open database/i, error.message)
+  end
 end

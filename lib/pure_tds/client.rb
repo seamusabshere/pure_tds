@@ -28,6 +28,7 @@ module PureTds
     ALLOWED_ENCRYPT_OPTIONS = [true, false, :optional, :required, :strict].freeze
     TDS_VERSION_73A = 0x730A_0003
     LOGIN_ALLOWED_TOKENS = %i[loginack envchange featureextack info error sspi done].freeze
+    GENERIC_LOGIN_FAILED_ERROR_NUMBER = 18_456
 
     @default_tds_version = '7.4'
     @default_query_options = {
@@ -413,7 +414,12 @@ module PureTds
           next if info[:severity].to_i <= 10
 
           error = build_message_error(info)
-          login_error = error if login_error.nil? || error.severity.to_i >= login_error.severity.to_i
+          if login_error.nil? ||
+               login_error.db_error_number == GENERIC_LOGIN_FAILED_ERROR_NUMBER ||
+               (error.db_error_number != GENERIC_LOGIN_FAILED_ERROR_NUMBER &&
+                 error.severity.to_i >= login_error.severity.to_i)
+            login_error = error
+          end
         when :done
           break unless token[1][:more?]
         end
