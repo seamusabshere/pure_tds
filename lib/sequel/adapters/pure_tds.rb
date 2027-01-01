@@ -7,15 +7,30 @@ module Sequel
   module PureTds
     class Database < Sequel::Database
       include Sequel::MSSQL::DatabaseMethods
+      set_adapter_scheme :puretds
       set_adapter_scheme :pure_tds
 
       def connect(server)
         opts = server_opts(server)
         opts[:username] = opts[:user]
+
+        case opts[:encrypt]
+        when 'optional', 'required', 'strict'
+          opts[:encrypt] = opts[:encrypt].to_sym
+        when /\A(true|t|1|yes|y)\z/i
+          opts[:encrypt] = true
+        when /\A(false|f|0|no|n)\z/i
+          opts[:encrypt] = false
+        end
+
+        %i[azure read_only_intent trust_server_certificate verify_certificate].each do |key|
+          opts[key] = typecast_value_boolean(opts[key]) if opts.key?(key) && !opts[key].nil?
+        end
+
         client = ::PureTds::Client.new(opts)
         client.query_options[:cache_rows] = false
 
-        if opts[:ansi]
+        if typecast_value_boolean(opts[:ansi])
           sql = %w[
             ANSI_NULLS
             ANSI_PADDING
@@ -39,6 +54,7 @@ module Sequel
         synchronize(opts[:server]) do |client|
           begin
             return_method = opts[:return]
+            has_block = defined?(yield)
             result = nil
             if (args = opts[:arguments]) && !args.empty?
               types = []
@@ -59,15 +75,34 @@ module Sequel
               sql = "EXEC sp_executesql N'#{client.escape(sql)}', N'#{client.escape(types.join(', '))}', #{values.join(', ')}"
               log_connection_yield(sql, client) do
                 result = client.execute(sql)
-                result.each { |row| return row.values.first } if single_value
+                if single_value
+                  has_value = false
+                  first_value = nil
+                  result.each(as: :array) do |row|
+                    unless has_value
+                      first_value = row[0]
+                      has_value = true
+                    end
+                  end
+                  return first_value if has_value
+                elsif !has_block
+                  # PureTds::Client#execute streams lazily; drain before ensure cancels.
+                  result.do
+                  return nil
+                end
               end
             else
               log_connection_yield(sql, client) do
                 result = client.execute(sql)
                 return result.public_send(return_method) if return_method
+                unless has_block
+                  # PureTds::Client#execute streams lazily; drain before ensure cancels.
+                  result.do
+                  return nil
+                end
               end
             end
-            yield(result) if defined?(yield)
+            yield(result) if has_block
           rescue ::PureTds::Error => error
             raise_error(error, disconnect: !client.active?)
           ensure

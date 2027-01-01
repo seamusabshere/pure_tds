@@ -467,4 +467,33 @@ class LiveRdsTest < Minitest::Test
     assert_equal 4060, error.db_error_number
     assert_match(/Cannot open database/i, error.message)
   end
+
+  def test_insert_identity_with_cache_rows_false_and_blockless_sequel_execute
+    ensure_test_database!
+    table = "pure_tds_insert_#{Process.pid}_#{rand(10_000)}"
+    client = connect(database: DB_NAME)
+    client.execute("CREATE TABLE [#{table}] (id INT IDENTITY(1,1) PRIMARY KEY, name NVARCHAR(50))").do
+    client.query_options[:cache_rows] = false
+    inserted_id = client.execute("INSERT INTO [#{table}] (name) VALUES (N'alpha')").insert
+    assert_equal 1, inserted_id
+
+    db = Sequel.connect(
+      adapter: :pure_tds,
+      host: config[:host],
+      port: config[:port],
+      user: config[:username],
+      password: config[:password],
+      database: DB_NAME,
+      ca_file: config[:ca_file],
+      encrypt: true,
+    )
+    second_id = db[table.to_sym].insert(name: 'beta')
+    assert_equal 2, second_id
+    db.execute("INSERT INTO [#{table}] (name) VALUES (N'gamma')")
+    assert_equal 3, db[table.to_sym].count
+  ensure
+    db&.disconnect
+    client&.execute("IF OBJECT_ID('[#{table}]', 'U') IS NOT NULL DROP TABLE [#{table}]")&.do rescue nil
+    client&.close
+  end
 end

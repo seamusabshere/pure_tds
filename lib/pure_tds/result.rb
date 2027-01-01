@@ -251,7 +251,7 @@ module PureTds
     def insert
       drain_without_abort! unless @finished
       identity_result = @client.execute(@client.identity_sql)
-      row = identity_result.each(as: :array).first
+      row = identity_result.each(as: :array, cache_rows: true).first
       @canceled = true
       @client.send(:mark_canceled!)
       row ? row[0] : nil

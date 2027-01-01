@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.2 (2027-01-01)
+
+- Fix `PureTds::Result#insert` returning `nil` when `client.query_options[:cache_rows]` is `false` (such as under Sequel).
+- Improve bundled Sequel adapter: support RFC 3986 `puretds://` URIs and URI boolean/`encrypt` query parameters, drain blockless `Database#execute` calls cleanly before `ensure`, and avoid an extra `ATTENTION` round-trip on prepared single-value statements.
+
 ## 0.1.1 (2027-01-01)
 
 - Preserve specific `LOGIN7` failure errors (such as SQL Server error `4060` when a requested database does not exist) instead of overwriting them with the trailing generic error `18456` (`"Login failed for user"`).

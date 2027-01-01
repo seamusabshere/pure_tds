@@ -460,4 +460,23 @@ class TinytdsCompatTest < Minitest::Test
     server2.close
     thread2.join(2)
   end
+
+  def test_result_insert_returns_identity_when_cache_rows_is_false
+    port, server, thread = with_server do |socket|
+      read_tds(socket)
+      send_tds(socket, 0x04, prelogin_response)
+      read_tds(socket)
+      send_tds(socket, 0x04, loginack_token + done_token)
+      read_tds(socket)
+      send_tds(socket, 0x04, done_token(status: 0x10, row_count: 1))
+      read_tds(socket)
+      send_tds(socket, 0x04, int_colmetadata('Ident') + int_row(42) + done_token(status: 0x10, row_count: 1))
+    end
+    client = PureTds::Client.new(host: '127.0.0.1', port: port, username: 'u', password: 'p', encrypt: false)
+    client.query_options[:cache_rows] = false
+    assert_equal 42, client.execute('INSERT INTO t VALUES (1)').insert
+    client.close
+    server.close
+    thread.join(2)
+  end
 end
