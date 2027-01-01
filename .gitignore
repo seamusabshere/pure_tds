@@ -1,0 +1,7 @@
+*.gem
+Gemfile.lock
+.bundle/
+vendor/bundle/
+tmp/
+.rds.json
+.DS_Store
